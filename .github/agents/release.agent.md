@@ -64,16 +64,18 @@ gh pr merge <PR_NUMBER> --repo microsoft/vscode-black-formatter --squash --auto
 Squash auto-merge is required by this repository's PR instructions. It must
 still wait for required CI and independent approval; do not bypass protections.
 
-## 2. Verify the PR before approval and merge
+## 2. Verify the plan before approval and merge
 
 ```text
 gh pr checks <PR_NUMBER> --repo microsoft/vscode-black-formatter
 ```
 
-Confirm the complete PR diff changes only the top-level `version` in root
-`package.json` and that all required CI passes on the latest PR head. The
-release candidate, author permission, and stable version are validated after
-merge by **Release PR / Release** (step 3).
+Inspect `.github\workflows\release-pr.yml` and the **Release PR / Plan** result
+on the latest PR head. Confirm it actually validated a release candidate, ran
+the author-permission check, and calculated the intended stable version and
+branch. A green run saying **not a release candidate** is not a valid release.
+Require the plan and all required CI to pass even if the plan is not configured
+as a required branch-protection check.
 
 Keep the PR current with `main` and recheck after any head change. Only merge
 after release authorization and the repository's required reviews.
