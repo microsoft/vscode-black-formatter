@@ -106,6 +106,23 @@ Report publication only after the publish pipeline succeeds and the expected
 stable version is available in the Marketplace; a release branch, GitHub release,
 or pending build alone is not proof.
 
+## Testing release pipelines with `release/0.0.0`
+
+`release/0.0.0` is a reserved test branch for exercising the stable pipeline
+without releasing. Pushes to it trigger `build/azure-devdiv-pipeline.stable.yml`,
+which stamps the version as `0.0.0` and forces `publishExtension` off. The build
+and package stages run; the validation gate, signing, GitHub tag/release
+creation, and Marketplace publishing are skipped.
+
+- Use it only to test pipeline or build changes, never for a real release. The
+  release-PR automation never creates or updates it.
+- It is the only `release/*` branch that may be created or force-updated
+  manually. Confirm with the user first, because every push queues an Azure
+  build:
+  `git push <UPSTREAM_REMOTE> <COMMIT>:refs/heads/release/0.0.0 --force`
+- Never open PRs into `release/0.0.0` or merge it elsewhere. A green run proves
+  only that the build and packaging succeeded, not that anything was published.
+
 ## Delays, failures, and recovery
 
 - GitHub-hosted runners and Azure builds can queue. Check run/job status before
@@ -118,7 +135,7 @@ or pending build alone is not proof.
 - Branch creation is **create-only**. Never rerun a successful release job when
   its target ref exists, even at the same commit, and never overwrite or delete
   that ref to make a retry pass.
-- Do not manually create release branches or tags, put a stable version on
-  `main`, make another version bump just to retrigger, or publish locally as a
-  workaround. Stop and obtain a separately reviewed recovery plan if automation
-  cannot safely complete.
+- Do not manually create release branches (other than the `release/0.0.0` test
+  branch) or tags, put a stable version on `main`, make another version bump
+  just to retrigger, or publish locally as a workaround. Stop and obtain a
+  separately reviewed recovery plan if automation cannot safely complete.
