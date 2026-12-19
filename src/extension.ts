@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
+import { registerChangedLines } from './common/changedLines';
 import * as vscode from 'vscode';
 import {
     activateToolExtension,
@@ -21,6 +22,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         toolConfig: BLACK_TOOL_CONFIG,
     });
 
+    context.subscriptions.push(registerChangedLines());
     logDefaultFormatter();
     logLegacySettings();
 }

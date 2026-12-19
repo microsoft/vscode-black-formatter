@@ -12,6 +12,7 @@ function load(deactivate = async () => {}) {
     const calls = [];
     const toolConfig = { isFormatter: true };
     const serverInfo = { name: 'Black', module: 'black' };
+    const changedLinesCommand = { dispose() {} };
     const exports = {};
     const source = ts.transpileModule(readFileSync(path.join(__dirname, '..', 'src', 'extension.ts'), 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -31,6 +32,8 @@ function load(deactivate = async () => {}) {
                             return { deactivate };
                         },
                     };
+                case './common/changedLines':
+                    return { registerChangedLines: () => changedLinesCommand };
                 case './common/constants':
                     return { EXTENSION_ROOT_DIR: 'extension-root', BLACK_TOOL_CONFIG: toolConfig };
                 case './common/settings':
@@ -43,11 +46,11 @@ function load(deactivate = async () => {}) {
             }
         },
     });
-    return { extension: exports, calls, toolConfig, serverInfo };
+    return { extension: exports, calls, toolConfig, serverInfo, changedLinesCommand };
 }
 
 test('activation delegates common ownership while retaining Black identity and settings logging', async () => {
-    const { extension, calls, toolConfig, serverInfo } = load();
+    const { extension, calls, toolConfig, serverInfo, changedLinesCommand } = load();
     const context = { subscriptions: [{ dispose() {} }] };
     await extension.activate(context);
     assert.equal(calls[0].context, context);
@@ -55,7 +58,8 @@ test('activation delegates common ownership while retaining Black identity and s
     assert.deepEqual({ ...calls[0].options.serverInfo }, { name: 'Black Formatter', module: 'black' });
     assert.equal(serverInfo.name, 'Black');
     assert.deepEqual(calls.slice(1), ['default formatter', 'legacy settings']);
-    assert.equal(context.subscriptions.length, 1);
+    assert.equal(context.subscriptions.length, 2);
+    assert.equal(context.subscriptions[1], changedLinesCommand);
 });
 
 test('deactivation awaits the runtime and releases the handle once shutdown completes', async () => {
@@ -82,4 +86,25 @@ test('deactivation awaits the runtime and releases the handle once shutdown comp
     assert.equal(completed, true);
     await extension.deactivate();
     assert.equal(stops, 1);
+});
+
+test('changed line selection groups edits without extending to the next context line', async () => {
+    const source = ts.transpileModule(
+        readFileSync(path.join(__dirname, '..', 'src', 'common', 'editedRanges.ts'), 'utf8'),
+        {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        },
+    ).outputText;
+    const parser = await import('@mattbusel/throng-review/coordinates');
+    const exports = {};
+    vm.runInNewContext(source, { exports, require: () => parser });
+    const ranges = exports.editedRanges('@@ -1,2 +1,3 @@\n-old\n+one\n+two\n keep\n@@ -8 +9 @@\n-old\n+three');
+    assert.deepEqual(
+        Array.from(ranges, ({ first, last }) => [first, last]),
+        [
+            [0, 1],
+            [8, 8],
+        ],
+    );
+    assert.equal(exports.editedRanges('@@ -1 +0,0 @@\n-old').length, 0);
 });
