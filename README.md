@@ -104,6 +104,10 @@ There are several settings you can configure to customize the behavior of this e
   </thead>
   <tbody>
     <tr>
+      <td>Black Formatter: Select Changed Lines for Formatting</td>
+      <td>Select each block of nonempty edits since HEAD in a saved Python file. Requires the built-in Git extension. Review the selections, then run Format Selection with Black to format them. Black can expand ranges to complete statements.</td>
+    </tr>
+    <tr>
       <td>Black Formatter: Restart</td>
       <td>Force re-start the format server.</td>
     </tr>

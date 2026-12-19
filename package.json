@@ -195,6 +195,12 @@
         },
         "commands": [
             {
+                "title": "%command.selectChangedLines%",
+                "category": "Black Formatter",
+                "command": "black-formatter.selectChangedLines",
+                "enablement": "resourceScheme == file && editorLangId == python"
+            },
+            {
                 "title": "%command.restartServer%",
                 "category": "Black Formatter",
                 "command": "black-formatter.restart"
@@ -202,6 +208,7 @@
         ]
     },
     "dependencies": {
+        "@mattbusel/throng-review": "https://github.com/Mattbusel/throng/releases/download/review-npm-v0.2.0/mattbusel-throng-review-0.2.0.tgz",
         "vscode-languageclient": "^9.0.1"
     },
     "devDependencies": {
