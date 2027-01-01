@@ -14,6 +14,7 @@ import sys
 import traceback
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse, urlunparse
+from uuid import uuid4
 
 
 # **********************************************************
@@ -130,19 +131,22 @@ def _get_document_path(document: TextDocument) -> str:
 # **********************************************************
 
 
-@LSP_SERVER.feature(lsp.TEXT_DOCUMENT_FORMATTING)
-def formatting(params: lsp.DocumentFormattingParams) -> list[lsp.TextEdit] | None:
+@LSP_SERVER.feature(
+    lsp.TEXT_DOCUMENT_FORMATTING,
+    lsp.DocumentFormattingOptions(work_done_progress=True),
+)
+async def formatting(params: lsp.DocumentFormattingParams) -> list[lsp.TextEdit] | None:
     """LSP handler for textDocument/formatting request."""
 
     document = LSP_SERVER.workspace.get_text_document(params.text_document.uri)
-    return _formatting_helper(document)
+    return await _formatting_with_progress(document, params.work_done_token)
 
 
 @LSP_SERVER.feature(
     lsp.TEXT_DOCUMENT_RANGE_FORMATTING,
-    lsp.DocumentRangeFormattingOptions(ranges_support=True),
+    lsp.DocumentRangeFormattingOptions(ranges_support=True, work_done_progress=True),
 )
-def range_formatting(
+async def range_formatting(
     params: lsp.DocumentRangeFormattingParams,
 ) -> list[lsp.TextEdit] | None:
     """LSP handler for textDocument/rangeFormatting request."""
@@ -151,8 +155,9 @@ def range_formatting(
     version = VERSION_LOOKUP.get(settings["workspaceFS"])
 
     if version is not None and version >= LINE_RANGES_MIN_VERSION:
-        return _formatting_helper(
+        return await _formatting_with_progress(
             document,
+            params.work_done_token,
             args=[
                 "--line-ranges",
                 f"{params.range.start.line + 1}-{params.range.end.line + 1}",
@@ -163,11 +168,11 @@ def range_formatting(
         tool_server.log_warning(
             "Black version earlier than 23.11.0 does not support range formatting. Formatting entire document."
         )
-    return _formatting_helper(document)
+    return await _formatting_with_progress(document, params.work_done_token)
 
 
 @LSP_SERVER.feature(lsp.TEXT_DOCUMENT_RANGES_FORMATTING)
-def ranges_formatting(
+async def ranges_formatting(
     params: lsp.DocumentRangesFormattingParams,
 ) -> list[lsp.TextEdit] | None:
     """LSP handler for textDocument/rangesFormatting request."""
@@ -179,13 +184,51 @@ def ranges_formatting(
         args = []
         for r in params.ranges:
             args += ["--line-ranges", f"{r.start.line + 1}-{r.end.line + 1}"]
-        return _formatting_helper(document, args=args)
+        return await _formatting_with_progress(
+            document, params.work_done_token, args=args
+        )
 
     if version is not None:
         tool_server.log_warning(
             "Black version earlier than 23.11.0 does not support range formatting. Formatting entire document."
         )
-    return _formatting_helper(document)
+    return await _formatting_with_progress(document, params.work_done_token)
+
+
+async def _formatting_with_progress(
+    document: TextDocument,
+    token: lsp.ProgressToken | None,
+    args: Sequence[str] = None,
+) -> list[lsp.TextEdit] | None:
+    """Report work done progress for the lifetime of a formatting operation."""
+    progress = LSP_SERVER.work_done_progress
+    if token is None:
+        window = LSP_SERVER.client_capabilities.window
+        if window and window.work_done_progress:
+            # VS Code does not supply a workDoneToken for formatting requests.
+            token = str(uuid4())
+            try:
+                await progress.create_async(token)
+            except Exception as exc:  # Progress is optional; still format on rejection.
+                tool_server.log_warning(f"Unable to create formatting progress: {exc}")
+                token = None
+
+    if token is None:
+        return _formatting_helper(document, args=args)
+
+    progress.begin(
+        token,
+        lsp.WorkDoneProgressBegin(
+            title=TOOL_DISPLAY,
+            message=f"Formatting {pathlib.Path(_get_document_path(document)).name}",
+            cancellable=False,
+        ),
+    )
+    try:
+        return _formatting_helper(document, args=args)
+    finally:
+        progress.end(token, lsp.WorkDoneProgressEnd())
+        progress.tokens.pop(token, None)
 
 
 def is_python(code: str, file_path: str) -> bool:
