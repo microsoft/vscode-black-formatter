@@ -101,6 +101,7 @@ def setup_lsp_mocks():
         "DidOpenNotebookDocumentParams",
         "DidSaveNotebookDocumentParams",
         "DocumentFormattingParams",
+        "DocumentFormattingOptions",
         "DocumentRangeFormattingParams",
         "DocumentRangeFormattingOptions",
         "DocumentRangesFormattingParams",

@@ -23,6 +23,8 @@ LSP_EXIT_TIMEOUT = 5000
 PUBLISH_DIAGNOSTICS = "textDocument/publishDiagnostics"
 WINDOW_LOG_MESSAGE = "window/logMessage"
 WINDOW_SHOW_MESSAGE = "window/showMessage"
+PROGRESS = "$/progress"
+WINDOW_WORK_DONE_PROGRESS_CREATE = "window/workDoneProgress/create"
 
 
 class LspSession(MethodDispatcher):
@@ -62,6 +64,8 @@ class LspSession(MethodDispatcher):
             PUBLISH_DIAGNOSTICS: self._publish_diagnostics,
             WINDOW_SHOW_MESSAGE: self._window_show_message,
             WINDOW_LOG_MESSAGE: self._window_log_message,
+            PROGRESS: self._progress,
+            WINDOW_WORK_DONE_PROGRESS_CREATE: self._window_work_done_progress_create,
         }
         self._endpoint = Endpoint(dispatcher, self._writer.write)
         self._thread_pool.submit(self._reader.listen, self._endpoint.consume)
@@ -106,7 +110,9 @@ class LspSession(MethodDispatcher):
 
     def initialized(self, initialized_params=None):
         """Sends the initialized notification to LSP server."""
-        self._endpoint.notify("initialized", initialized_params)
+        self._endpoint.notify(
+            "initialized", initialized_params if initialized_params is not None else {}
+        )
 
     def shutdown(self, should_exit, exit_timeout=LSP_EXIT_TIMEOUT):
         """Sends the shutdown request to LSP server."""
@@ -204,6 +210,14 @@ class LspSession(MethodDispatcher):
         return self._handle_notification(
             WINDOW_SHOW_MESSAGE, window_show_message_params
         )
+
+    def _progress(self, params):
+        """Internal handler for work done progress notifications."""
+        return self._handle_notification(PROGRESS, params)
+
+    def _window_work_done_progress_create(self, params):
+        """Acknowledge server-initiated progress, optionally observing the request."""
+        return self.get_notification_callback(WINDOW_WORK_DONE_PROGRESS_CREATE)(params)
 
     def _handle_notification(self, notification_name, params):
         """Internal handler for notifications."""
